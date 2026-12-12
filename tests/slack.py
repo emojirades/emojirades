@@ -18,17 +18,11 @@ class MockHandler(SimpleHTTPRequestHandler):
     default_request_version = "HTTP/1.1"
     logger = logging.getLogger(__name__)
 
-    def is_valid_token(self):
-        return "authorization" in self.headers and str(self.headers["authorization"]).startswith(
-            "Bearer xoxb-"
-        )
+    def is_valid_app_token(self):
+        return str(self.headers.get("authorization", "")).startswith("Bearer xapp-")
 
-    def is_invalid_rtm_start(self):
-        return (
-            "authorization" in self.headers
-            and str(self.headers["authorization"]).startswith("Bearer xoxb-rtm.start")
-            and str(self.path) != "/rtm.start"
-        )
+    def is_valid_bot_token(self):
+        return str(self.headers.get("authorization", "")).startswith("Bearer xoxb-")
 
     def set_common_headers(self):
         self.send_header("content-type", "application/json;charset=utf-8")
@@ -39,23 +33,21 @@ class MockHandler(SimpleHTTPRequestHandler):
         print(self.path)
         data = self.rfile.read(int(self.headers["Content-Length"])).decode("utf-8")
 
+        if self.path == "/apps.connections.open":
+            authorized = self.is_valid_app_token()
+        else:
+            authorized = self.is_valid_bot_token()
+
+        if not authorized:
+            self.send_response(HTTPStatus.OK)
+            self.set_common_headers()
+            self.wfile.write(json.dumps({"ok": False, "error": "invalid_auth"}).encode("utf-8"))
+            return
+
         responses = {
-            "rtm_start_success": {
+            "/apps.connections.open": {
                 "ok": True,
                 "url": "ws://localhost:8765/",
-                "self": {
-                    "id": self.test.config.bot_id,
-                    "name": self.test.config.bot_name,
-                },
-                "team": {
-                    "domain": self.test.config.team_url,
-                    "id": self.test.config.team,
-                    "name": self.test.config.team_name,
-                },
-            },
-            "rtm_start_failure": {
-                "ok": False,
-                "error": "invalid_auth",
             },
             "/auth.test": {
                 "ok": True,
@@ -137,21 +129,10 @@ class MockHandler(SimpleHTTPRequestHandler):
             },
         }
 
-        if self.is_invalid_rtm_start():
-            self.send_response(HTTPStatus.BAD_REQUEST)
-            self.set_common_headers()
-            return
-
         self.send_response(HTTPStatus.OK)
         self.set_common_headers()
 
-        if self.path == "/rtm.connect":
-            if self.is_valid_token():
-                response = responses["rtm_start_success"]
-            else:
-                response = responses["rtm_start_failure"]
-
-        elif self.path == "/users.info":
+        if self.path == "/users.info":
             try:
                 response = responses[f"/users.info#{data}"]
             except KeyError:

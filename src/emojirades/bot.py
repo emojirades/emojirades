@@ -4,7 +4,9 @@ import time
 
 import boto3
 from pythonjsonlogger import json as jsonlogger
-from slack_sdk.rtm_v2 import RTMClient
+from slack_sdk.socket_mode import SocketModeClient
+from slack_sdk.socket_mode.request import SocketModeRequest
+from slack_sdk.socket_mode.response import SocketModeResponse
 
 from emojirades.commands import BaseCommand
 from emojirades.commands.registry import CommandRegistry
@@ -72,7 +74,7 @@ class EmojiradesBot:
         if slack.workspace_id in self.workspaces:
             self.logger.info("Deleting previous workspace: %s", slack.workspace_id)
 
-            self.workspaces[slack.workspace_id]["slack"].rtm.close()
+            self.workspaces[slack.workspace_id]["slack"].close()
             time.sleep(1)
             del self.workspaces[slack.workspace_id]
 
@@ -88,8 +90,29 @@ class EmojiradesBot:
 
         logger = self.logger
 
-        def handle_event(client: RTMClient, event: dict):
-            event = Event(event, client)
+        def handle_socket_mode_request(client: SocketModeClient, request: SocketModeRequest):
+            ack_response = SocketModeResponse(envelope_id=request.envelope_id)
+            client.send_socket_mode_response(ack_response)
+
+            if request.type != "events_api":
+                client.logger.debug("Skipping non-events request: %s", request.type)
+                return
+
+            if not isinstance(request.payload, dict):
+                return
+
+            event_id = request.payload.get("event_id")
+            if workspace["slack"].is_duplicate_event(event_id):
+                client.logger.info("Skipping duplicate event: %s", event_id)
+                return
+
+            event_data = request.payload.get("event")
+            event_type = event_data.get("type") if isinstance(event_data, dict) else None
+            if event_type != "message":
+                client.logger.debug("Skipping unsupported event type: %s", event_type)
+                return
+
+            event = Event(event_data, workspace["slack"])
 
             if not event.valid():
                 client.logger.debug("Skipping event due to being invalid")
@@ -174,7 +197,9 @@ class EmojiradesBot:
                 if hook:
                     hook(event)
 
-        workspace["slack"].rtm.on("message")(handle_event)
+        workspace["slack"].socket_mode.socket_mode_request_listeners.append(
+            handle_socket_mode_request
+        )
 
         return workspace["slack"]
 
@@ -284,7 +309,7 @@ class EmojiradesBot:
                     workspace.pop("workspace_id")
 
                 slack = self.configure_workspace(**workspace)
-                self.workspaces[slack.workspace_id].start(blocking=False)
+                slack.start(blocking=False)
                 self.logger.info("Bot has onboarded workspace %s", slack.workspace_id)
 
                 # Onboarding was successful, clean up the workspace
