@@ -29,6 +29,11 @@ def configure_parent_logger(level, name="Emojirades"):
     logger = logging.getLogger(name)
     logger.propagate = False
 
+    # configure_parent_logger may be called multiple times (for example in tests).
+    # Replace any previous handlers so records are not emitted more than once.
+    for handler in list(logger.handlers):
+        logger.removeHandler(handler)
+
     field_keys = [
         "asctime",
         "name",

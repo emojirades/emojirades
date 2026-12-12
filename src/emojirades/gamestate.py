@@ -13,7 +13,7 @@ from emojirades.helpers import (
 from emojirades.persistence import GamestateRepository, GamestateStep
 from emojirades.slack.event import Event
 
-module_logger = logging.getLogger("EmojiradesBot.gamestate")
+module_logger = logging.getLogger("Emojirades.gamestate")
 
 
 class Gamestate:
@@ -51,7 +51,7 @@ class Gamestate:
     def __init__(self, session_factory, workspace_id, caching=False):
         self.repository = GamestateRepository(session_factory, workspace_id, caching=caching)
 
-        self.logger = logging.getLogger("EmojiradesBot.gamestate.Gamestate")
+        self.logger = logging.getLogger("Emojirades.gamestate.Gamestate")
 
     def in_progress(self, channel):
         invalid_steps = (GamestateStep.NEW_GAME,)

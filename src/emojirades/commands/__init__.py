@@ -24,7 +24,7 @@ class BaseCommand(ABC):
                 BaseCommand.registered_commands.append(cls)
 
     def __init__(self, event: Event, workspace: dict):
-        self.logger = logging.getLogger("EmojiradesBot.Command")
+        self.logger = logging.getLogger("Emojirades.Command")
 
         self.scorekeeper = workspace["scorekeeper"]
         self.gamestate = workspace["gamestate"]

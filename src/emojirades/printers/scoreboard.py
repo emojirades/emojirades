@@ -12,7 +12,7 @@ class ScoreboardPrinter:
         self.time_unit = time_unit
         self.parsed_date = parsed_date
 
-        self.logger = logging.getLogger("EmojiradesBot.printers.ScoreboardPrinter")
+        self.logger = logging.getLogger("Emojirades.printers.ScoreboardPrinter")
 
     def print_date_range(self):
         date_range = ""

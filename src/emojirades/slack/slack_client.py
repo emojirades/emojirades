@@ -12,7 +12,7 @@ from emojirades.persistence import get_auth_repository
 class SlackClient:
     # pylint: disable=too-many-instance-attributes
     def __init__(self, auth_uri, extra_slack_kwargs=None):
-        self.logger = logging.getLogger("EmojiradesBot.slack.SlackClient")
+        self.logger = logging.getLogger("Emojirades.slack.SlackClient")
 
         self.config = get_auth_repository(auth_uri).load()
 

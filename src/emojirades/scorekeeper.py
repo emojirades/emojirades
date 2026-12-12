@@ -7,7 +7,7 @@ class Scorekeeper:
     def __init__(self, session_factory, workspace_id, caching=False):
         self.repository = ScorekeeperRepository(session_factory, workspace_id, caching=caching)
 
-        self.logger = logging.getLogger("EmojiradesBot.scorekeeper.ScoreKeeper")
+        self.logger = logging.getLogger("Emojirades.scorekeeper.ScoreKeeper")
 
     def plusplus(self, channel, user):
         return self.repository.increment_score(channel, user)

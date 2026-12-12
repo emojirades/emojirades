@@ -18,7 +18,7 @@ class ScoreboardAnalytics:
             item["timestamp"] = ensure_utc(item["timestamp"])
         self.len = len(history)
 
-        self.logger = logging.getLogger("EmojiradesBot.analytics.ScoreboardAnalytics")
+        self.logger = logging.getLogger("Emojirades.analytics.ScoreboardAnalytics")
 
     def find_rows_in_range(self, start_time: float, end_time: float) -> int:
         """
