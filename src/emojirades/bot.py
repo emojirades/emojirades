@@ -72,7 +72,7 @@ class EmojiradesBot:
         slack = SlackClient(auth_uri, extra_slack_kwargs=extra_slack_kwargs)
 
         if slack.workspace_id in self.workspaces:
-            self.logger.info("Deleting previous workspace: %s", slack.workspace_id)
+            self.logger.info("Reconfiguring existing workspace: %s", slack.workspace_id)
 
             self.workspaces[slack.workspace_id]["slack"].close()
             time.sleep(1)
@@ -101,33 +101,46 @@ class EmojiradesBot:
             if not isinstance(request.payload, dict):
                 return
 
-            event_id = request.payload.get("event_id")
-            if workspace["slack"].is_duplicate_event(event_id):
-                client.logger.info("Skipping duplicate event: %s", event_id)
-                return
-
             event_data = request.payload.get("event")
             event_type = event_data.get("type") if isinstance(event_data, dict) else None
             if event_type != "message":
                 client.logger.debug("Skipping unsupported event type: %s", event_type)
                 return
 
-            event = Event(event_data, workspace["slack"])
+            # Socket Mode connections are app-wide, so events for any installed
+            # workspace can arrive on any connection. Route by team_id rather than
+            # assuming the event belongs to the workspace that owns this connection.
+            team_id = request.payload.get("team_id")
+            if not team_id and isinstance(event_data, dict):
+                team_id = event_data.get("team") or event_data.get("source_team")
+
+            target_workspace = self.workspaces.get(team_id)
+            if target_workspace is None:
+                client.logger.warning("Skipping event for unknown workspace: %s", team_id)
+                return
+
+            target_slack = target_workspace["slack"]
+            event_id = request.payload.get("event_id")
+            if target_slack.is_duplicate_event(event_id):
+                client.logger.info("Skipping duplicate event: %s", event_id)
+                return
+
+            event = Event(event_data, target_slack)
 
             if not event.valid():
                 client.logger.debug("Skipping event due to being invalid")
-                hook = workspace.get("event_processed_hook")
+                hook = target_workspace.get("event_processed_hook")
                 if hook:
                     hook(event)
                 return
 
             try:
-                with transaction(session_factory):
-                    event.resolve_overrides(workspace["gamestate"])
+                with transaction(target_workspace["session_factory"]):
+                    event.resolve_overrides(target_workspace["gamestate"])
 
                     logger.debug("Handling event: %s", event.data)
 
-                    for command in EmojiradesBot.match_event(event, workspace):
+                    for command in EmojiradesBot.match_event(event, target_workspace):
                         client.logger.debug("Matched %s for event %s", command, event.data)
 
                         for channel, response in command.execute():
@@ -139,16 +152,20 @@ class EmojiradesBot:
                             )
 
                             if channel is not None:
-                                channel = EmojiradesBot.decode_channel(channel, workspace)
+                                channel = EmojiradesBot.decode_channel(channel, target_workspace)
                             else:
-                                channel = EmojiradesBot.decode_channel(event.channel, workspace)
+                                channel = EmojiradesBot.decode_channel(
+                                    event.channel, target_workspace
+                                )
 
                             if isinstance(response, str):
                                 # Plain strings are assumed as 'chat_postMessage'
-                                client.web_client.chat_postMessage(channel=channel, text=response)
+                                target_slack.web_client.chat_postMessage(
+                                    channel=channel, text=response
+                                )
                                 continue
 
-                            func = getattr(client.web_client, response["func"], None)
+                            func = getattr(target_slack.web_client, response["func"], None)
 
                             if func is None:
                                 raise RuntimeError(f"Unmapped function '{response['func']}'")
@@ -176,7 +193,7 @@ class EmojiradesBot:
                 )
 
                 try:
-                    client.web_client.chat_postMessage(
+                    target_slack.web_client.chat_postMessage(
                         channel=event.channel,
                         text=(
                             f"I'm sorry <@{event.player_id}>, but I had a "
@@ -193,7 +210,7 @@ class EmojiradesBot:
                         },
                     )
             finally:
-                hook = workspace.get("event_processed_hook")
+                hook = target_workspace.get("event_processed_hook")
                 if hook:
                     hook(event)
 

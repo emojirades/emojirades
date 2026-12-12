@@ -120,6 +120,7 @@ class SlackClient:
             "type": "events_api",
             "envelope_id": "test-envelope-id",
             "payload": {
+                "team_id": self.workspace_id,
                 "event": event,
             },
         }
