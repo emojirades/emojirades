@@ -34,8 +34,8 @@ class TestSQSOnboarding:
         mock_slack_obj.workspace_id = "WS123"
         bot.configure_workspace.return_value = mock_slack_obj
 
-        mock_workspace = MagicMock()
-        bot.workspaces["WS123"] = mock_workspace
+        # Mirrors the real structure: workspace IDs map to dicts, not SlackClient objects
+        bot.workspaces["WS123"] = {"slack": mock_slack_obj}
 
         # Run non-blocking (oneshot=True)
         bot.listen_for_onboarding("s3://fake-workspaces", blocking=False, wait_time_seconds=15)
@@ -48,6 +48,7 @@ class TestSQSOnboarding:
 
         # Assert onboarding was processed and message deleted
         bot.configure_workspace.assert_called_once()
+        mock_slack_obj.start.assert_called_once_with(blocking=False)
         mock_sqs.delete_message.assert_called_once_with(
             QueueUrl="https://sqs.fake/queue",
             ReceiptHandle="handle123",

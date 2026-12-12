@@ -94,11 +94,22 @@ class EmojiradesBot:
             ack_response = SocketModeResponse(envelope_id=request.envelope_id)
             client.send_socket_mode_response(ack_response)
 
-            if isinstance(request.payload, dict) and "event" in request.payload:
-                event_data = request.payload["event"]
-            elif isinstance(request.payload, dict):
-                event_data = request.payload
-            else:
+            if request.type != "events_api":
+                client.logger.debug("Skipping non-events request: %s", request.type)
+                return
+
+            if not isinstance(request.payload, dict):
+                return
+
+            event_id = request.payload.get("event_id")
+            if workspace["slack"].is_duplicate_event(event_id):
+                client.logger.info("Skipping duplicate event: %s", event_id)
+                return
+
+            event_data = request.payload.get("event")
+            event_type = event_data.get("type") if isinstance(event_data, dict) else None
+            if event_type != "message":
+                client.logger.debug("Skipping unsupported event type: %s", event_type)
                 return
 
             event = Event(event_data, workspace["slack"])
@@ -298,7 +309,7 @@ class EmojiradesBot:
                     workspace.pop("workspace_id")
 
                 slack = self.configure_workspace(**workspace)
-                self.workspaces[slack.workspace_id].start(blocking=False)
+                slack.start(blocking=False)
                 self.logger.info("Bot has onboarded workspace %s", slack.workspace_id)
 
                 # Onboarding was successful, clean up the workspace

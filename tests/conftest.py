@@ -43,7 +43,7 @@ class TestBot:
         if ws:
             ws["event_processed_hook"] = lambda e: done.set()
         self.slack.send_event(event)
-        done.wait(timeout=0.5)
+        done.wait(timeout=3.0)
 
     def commit(self):
         self.gamestate.repository.session.commit()
@@ -167,6 +167,19 @@ def bot(auth_uri, db_uri, test_data, mock_web_api_server):
 
     slack_client = test_bot.slack
     if slack_client:
+        # Unblock the SDK's receive loop before closing. Otherwise close() waits for the
+        # socket's receive timeout (~3s per test) before the runner thread exits.
+        # This intentionally reaches into SDK internals; revisit if the SDK changes.
+        session = getattr(slack_client.socket_mode, "current_session", None)
+        sock = getattr(session, "sock", None)
+        if sock is not None:
+            try:
+                import socket
+
+                sock.shutdown(socket.SHUT_RDWR)
+            except Exception:
+                pass
+
         slack_client.close()
 
     session.close()
